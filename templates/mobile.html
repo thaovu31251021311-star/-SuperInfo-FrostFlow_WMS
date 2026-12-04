@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>FrostFlow Mobile — Thiết bị cầm tay Nhân viên kho</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="auth-overlay" id="m-auth-overlay">
+    <div class="auth-card">
+      <h2 style="color: var(--primary); font-weight: 800;">FrostFlow Staff Mobile</h2>
+      <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">Đăng nhập thiết bị cầm tay (Mật khẩu demo: 123456)</p>
+      <form id="m-login-form" style="display: flex; flex-direction: column; gap: 10px;">
+        <div class="field"><label>Tài khoản</label><input type="text" id="m-user" value="cathang" required /></div>
+        <div class="field"><label>Mật khẩu</label><input type="password" id="m-pass" value="123456" required /></div>
+        <button type="submit" class="btn btn-primary btn-touch">Đăng nhập</button>
+      </form>
+      <div class="demo-roles" id="m-demo-pills" style="margin-top: 12px;"></div>
+    </div>
+  </div>
+
+  <div class="mobile-viewport" id="m-app" style="display: none;">
+    <header class="mobile-header">
+      <div>
+        <div style="font-weight: 800; font-size: 15px; color: var(--primary);">FrostFlow Staff</div>
+        <div style="font-size: 11px; color: var(--text-muted);" id="m-role-info">--</div>
+      </div>
+      <div style="display: flex; gap: 6px; align-items: center;">
+        <button class="btn btn-sm" id="m-offline-toggle" title="Giả lập mất mạng NFR-MIS-09">Online</button>
+        <button class="btn btn-sm" id="m-theme-toggle">Dark</button>
+        <a class="btn btn-sm" href="/">Web</a>
+      </div>
+    </header>
+
+    <div id="m-offline-banner" style="display:none; background: var(--warning-soft); color: var(--warning); padding: 8px 14px; font-size: 12px; font-weight: 700;">
+      Đang ngoại tuyến (NFR-MIS-09): Quét nhận hàng FR-IN-03 sẽ lưu tạm và tự đồng bộ khi có mạng. Putaway giữ chỗ tạm khóa.
+    </div>
+
+    <main class="mobile-body">
+      <!-- Tab 1: Home -->
+      <section class="tab-panel active" id="mtab-home">
+        <div class="kpi-grid" style="grid-template-columns: 1fr 1fr; gap: 10px;" id="m-kpi-grid"></div>
+        <div class="card" style="padding: 14px;">
+          <h3 style="font-size: 14px; margin-bottom: 8px;">Trạng thái Khu vực</h3>
+          <div id="m-zone-summary" style="display: flex; flex-direction: column; gap: 8px;"></div>
+        </div>
+        <div class="card" style="padding: 14px;">
+          <h3 style="font-size: 14px; margin-bottom: 8px;">Lệnh Luân chuyển nội bộ (FR-INV-09)</h3>
+          <div id="m-transfer-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Receive & QC (with Offline Queue NFR-MIS-09) -->
+      <section class="tab-panel" id="mtab-receive">
+        <div class="card" style="padding: 14px;">
+          <h3 style="font-size: 14px; margin-bottom: 10px;">Quét nhận hàng &amp; Đối chiếu ASN (FR-IN-03/04)</h3>
+          <form id="m-match-form" style="display: flex; flex-direction: column; gap: 10px;">
+            <div class="field"><label>Mã QR / Mã Lô</label><input type="text" id="m-match-ref" placeholder="VD: LOT-2611-901" required /></div>
+            <div class="field"><label>KL thực nhận (kg)</label><input type="number" id="m-match-w" value="600" min="1" required /></div>
+            <button type="submit" class="btn btn-primary btn-touch">Quét xác nhận nhận hàng</button>
+          </form>
+          <div id="m-offline-queue-box" style="margin-top: 10px;"></div>
+        </div>
+
+        <div class="card" style="padding: 14px;">
+          <h3 style="font-size: 14px; margin-bottom: 10px;">Kiểm tra QC (FR-IN-05/06)</h3>
+          <div id="m-qc-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Putaway (FR-IN-09..12) -->
+      <section class="tab-panel" id="mtab-putaway">
+        <div class="card" style="padding: 14px;">
+          <h3 style="font-size: 14px; margin-bottom: 10px;">Cất hàng thông minh (Đạt QC)</h3>
+          <div id="m-putaway-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab 4: Outbound FEFO Picking (FR-OUT-05 / FR-INV-07 / NFR-OUT-02 >=48px) -->
+      <section class="tab-panel" id="mtab-picking">
+        <div class="card" style="padding: 14px;">
+          <h3 style="font-size: 14px; margin-bottom: 10px;">Picking List &amp; Quét FEFO (Nút &ge; 48px)</h3>
+          <div id="m-pick-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab 5: Cycle Count & Alerts -->
+      <section class="tab-panel" id="mtab-cycle">
+        <div class="card" style="padding: 14px;">
+          <h3 style="font-size: 14px; margin-bottom: 10px;">Kiểm kê mù ABC (FR-INV-10)</h3>
+          <div id="m-cycle-list"></div>
+        </div>
+        <div class="card" style="padding: 14px;">
+          <h3 style="font-size: 14px; margin-bottom: 8px;">Cảnh báo hiện trường</h3>
+          <div id="m-alerts-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Clean Bottom Nav WITHOUT emoji icons -->
+    <nav class="mobile-bottom-nav">
+      <button class="mobile-nav-item active" data-mtab="home">Tổng quan</button>
+      <button class="mobile-nav-item" data-mtab="receive">Nhận &amp; QC</button>
+      <button class="mobile-nav-item" data-mtab="putaway">Cất hàng</button>
+      <button class="mobile-nav-item" data-mtab="picking">Lấy FEFO</button>
+      <button class="mobile-nav-item" data-mtab="cycle">Kiểm kê</button>
+    </nav>
+  </div>
+
+  <div class="toast-banner" id="m-toast"></div>
+  <script src="/static/mobile.js"></script>
+</body>
+</html>
