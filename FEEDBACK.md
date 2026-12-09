@@ -2,33 +2,35 @@
 
 > **Copilot: chỉ làm các việc trong mục 2. Không tự sửa mục 3. Nếu mục 2 ghi 'Không có việc cần sửa' thì không thay đổi code.**
 
-- Thời gian kiểm tra: 09/12/2026 22:55 (giờ Việt Nam, UTC+7)
-- Commit được kiểm tra: `aacb409d476b69eb30ba34eb7a3c81eac105710b` (09/12/2026 20:07 +07:00), "Link neighboring bins when creating a warehouse location", repo `anhhao73/FrostFlow_WMS_SuperInfor`, nhánh `main`
-- Thay đổi so với lần kiểm trước (`361e7d4`): `models.py` (tách hàm `_bins_are_adjacent`; `admin_create_bin` nay chạy trong `_global_lock` và nối ô liền kề hai chiều khi thêm ô mới), thêm `tests/test_bin_adjacency.py`, `README.md`, `README_FEEDBACK.md`.
+- Thời gian kiểm tra: 10/12/2026 03:58 (giờ Việt Nam, UTC+7)
+- Commit được kiểm tra: `874563ac272c2058727b2c81e19a54bc86ca1fdd` (10/12/2026 00:01 +07:00), "Keep out-of-range receiving lots fully quarantined", repo `anhhao73/FrostFlow_WMS_SuperInfor`, nhánh `main`
+- Thay đổi so với lần kiểm trước (`aacb409`): `models.py` hàm `perform_qc` (khi nhiệt độ lõi ngoài dải thì luôn cách ly toàn phần `toan_phan`, lỗi bao bì cục bộ không còn tách được phần "đạt"; chỉ tách lô `cuc_bo` khi nhiệt độ đạt), thêm `tests/test_qc_temperature_scope.py`, `README.md`, `README_FEEDBACK.md`.
 - Bản Render: https://cold-storage-app-rnop.onrender.com/
 
 ## 1. Kết quả
 
 | # | Mã FR/NFR | Hạng mục | Kết quả | Số liệu / ghi chú |
 |---|---|---|---|---|
-| 1 | – | `python -m pytest -q tests` | ✅ | 40 test đạt, 22 subtest đạt, 0 hỏng (dùng module `qrcode` giả lập, xem mục 4) |
+| 1 | – | `python -m pytest -q tests` | ✅ | 43 test đạt, 27 subtest đạt, 0 hỏng (dùng module `qrcode` giả lập, xem mục 4) |
 | 2 | FR-MIS-17 | Đăng nhập 11 tài khoản demo (`/api/login`) | ✅ | 11/11 |
 | 3 | FR-IN-01/02 | Tạo ASN (`nhanhang`), sinh mã lô + QR | ✅ | HTTP 200, `ASN-2612-…`, `LOT-2612-…`, có `qr_svg` |
-| 4 | FR-IN-03/04 | Quét mã lô + đối chiếu thực nhận | ✅ | `matched_wait_qc`, khoảng 2 ms |
+| 4 | FR-IN-03/04 | Quét mã lô + đối chiếu thực nhận | ✅ | `matched_wait_qc`, khoảng 1 ms |
 | 5 | FR-IN-05/06 | QC 10°C (SKU-TAO-08, dải 8~12°C) | ✅ | `qc_passed` |
 | 6 | FR-IN-06 | QC 18°C (ngoài dải) | ✅ | `quarantined` |
-| 7 | FR-IN-09/10/11, NFR-IN-01 | Gợi ý vị trí + giữ chỗ | ✅ | Khoảng 2 ms; ô C1-T2-02, điểm 85,2 (cân bằng tải 88 / gần cửa 60 / tầng-khối lượng 100 / cùng nhóm 100) |
+| 6b | FR-IN-06/07/08 | QC 18°C + lỗi bao bì cục bộ 50 kg (mới ở commit này) | ✅ | `quarantined`, `defect_scope=toan_phan`, lỗi 300/300 kg; gợi ý cất cho lô này bị chặn (HTTP 400) |
+| 6c | FR-IN-07 | QC 10°C + lỗi bao bì cục bộ 50 kg | ✅ | `partial_passed`, phần đạt 250 kg tiếp tục Putaway |
+| 7 | FR-IN-09/10/11, NFR-IN-01 | Gợi ý vị trí + giữ chỗ | ✅ | Khoảng 1 ms; ô C1-T2-02, điểm 85,2 (cân bằng tải 88 / gần cửa 60 / tầng-khối lượng 100 / cùng nhóm 100) |
 | 8 | NFR-IN-06 | Mọi gợi ý đúng vùng nhiệt | ✅ | 4 ô gợi ý đều thuộc khu C |
 | 9 | FR-IN-12 | Quét sai ô (C1-T1-01, cùng khu C) | ✅ bị chặn | HTTP 400 "Sai vị trí gợi ý!" |
 | 10 | FR-IN-12 | Quét ô sai vùng nhiệt (A1-T1-01) | ✅ bị chặn | HTTP 400 "CHẶN THAO TÁC (FR-IN-12): Sai vùng nhiệt độ!" |
-| 11 | FR-IN-12, NFR-IN-02 | Quét đúng ô | ✅ | HTTP 200, khoảng 2 ms |
+| 11 | FR-IN-12, NFR-IN-02 | Quét đúng ô | ✅ | HTTP 200, khoảng 1 ms |
 | 12 | FR-INV-04/13, NFR-INV-01 | Tra cứu thấy lô mới, tồn tăng đúng | ✅ | 1 dòng, khoảng 1 ms; tồn SKU-TAO-08 1100 → 1400 kg (+300) |
 | 13 | NFR-IN-04 | Hạn dùng hôm qua | ✅ bị từ chối | HTTP 400 "Hạn sử dụng không được nhỏ hơn ngày hiện tại" |
 | 14 | Phân quyền | QC tạo ASN | ✅ | HTTP 403 |
 | 15 | FR-MIS-09 | Quản lý (không phải admin) giả lập nhiệt độ | ✅ | HTTP 403 |
 | 16 | NFR-OUT-03 | `layhang`, `nhanhang`, `donggoi`, `ketoan`, `qc`, `cathang` tạo phiếu xuất | ✅ | Cả 6 HTTP 403 |
-| 17 | NFR-IN-03, FR-IN-11 | 10 yêu cầu gợi ý vị trí song song | ✅ | 4 ô được giữ, cả 4 khác nhau; 6 yêu cầu nhận None (khu C hết ô hợp lệ, hợp lệ); chậm nhất khoảng 5 ms |
-| 18 | NFR-MIS-05 | 50 yêu cầu quét/tra cứu đồng thời | ✅ | Không có HTTP 5xx (mã 200/400 đúng nghiệp vụ); chậm nhất khoảng 27 ms |
+| 17 | NFR-IN-03, FR-IN-11 | 10 yêu cầu gợi ý vị trí song song | ✅ | 4 ô được giữ, cả 4 khác nhau; 6 yêu cầu nhận None (khu C hết ô hợp lệ, hợp lệ); chậm nhất khoảng 8 ms |
+| 18 | NFR-MIS-05 | 50 yêu cầu quét/tra cứu đồng thời | ✅ | Không có HTTP 5xx (mã 200/400 đúng nghiệp vụ); chậm nhất khoảng 21 ms |
 | 19 | FR-OUT-01/04 | Tạo phiếu xuất (`xuatkho`) + picking list | ✅ | `SO-2612-…`, 1 dòng picking |
 | 20 | FR-OUT-02 | Lô gán theo FEFO | ✅ | LOT-2612-04 (HSD 11/12/2026), đúng lô hạn dùng gần nhất của SKU-BO-01 |
 | 21 | FR-INV-07 | Quét sai lô khi lấy hàng | ✅ bị chặn | HTTP 400 "SAI LÔ FEFO" |
@@ -42,26 +44,26 @@
 | 29 | FR-MIS-09/15 | Admin chỉnh khu C lên 20°C | ✅ | Có nhãn "Bất thường nhiệt độ" |
 | 30 | FR-MIS-15 | Admin chỉnh khu C về 10°C | ✅ | Hết nhãn (1 lần lệch trong 24 giờ, dưới ngưỡng 3) |
 | 31 | FR-MIS-15 | Khu đang vượt ngưỡng có nhãn | ✅ | Khu B đặt 4,8°C (dải 0~4°C) thì có nhãn |
-| 32 | NFR-MIS-02 | Dashboard 11 vai trò | ✅ | Tất cả HTTP 200, chậm nhất khoảng 8 ms |
+| 32 | NFR-MIS-02 | Dashboard 11 vai trò | ✅ | Tất cả HTTP 200, chậm nhất khoảng 6 ms |
 | 33 | FR-MIS-01, NFR-MIS-07 | Heatmap phản ánh giao dịch vừa làm | ✅ | 3 khu, 28 ô; ô C1-T2-02 chứa lô vừa cất ngay ở lần đọc kế tiếp (12% lấp đầy) |
 | 34 | FR-MIS-14/15 | Bottleneck | ✅ | Trả dữ liệu cho 3 khu, tính từ mẫu 24 giờ |
 | 35 | FR-IN-02 | Mã chứng từ theo tháng hiện tại | ✅ | 51 mã LOT/ASN/SO trên dashboard đều là `2612` |
-| 36 | FR-MIS-05, NFR-INV-03 | Audit log ghi các thao tác vừa làm | ✅ | 16 bản ghi cho lô/đơn vừa tạo (7 cho lô: ASN, đối chiếu, QC, giữ chỗ, chặn sai ô/sai vùng, cất hàng; 9 cho đơn: tạo, FEFO, lấy, đóng gói, bàn giao, xuất kho…) |
+| 36 | FR-MIS-05, NFR-INV-03 | Audit log ghi các thao tác vừa làm | ✅ | Truy vết lô vừa cất: 7 bản ghi (ASN, đối chiếu, QC, giữ chỗ, chặn sai ô/sai vùng, cất hàng); đơn vừa xuất: 8 bản ghi trên dashboard (tạo, FEFO, chặn sai lô, lấy, đóng gói, bàn giao, xuất kho…) |
 | 37 | FR-MIS-05 | `layhang` xem truy vết toàn kho | ✅ | HTTP 403 |
 | 38 | FR-INV-12 | Báo cáo tồn cũ Excel (`/api/export?kind=aging&days=30`) | ✅ | File .xlsx mở được, sheet "Tuổi tồn kho", 7 dòng |
-| 38b | FR-MIS-16, FR-IN-09 | Admin thêm ô C1-T1-03 (mới ở commit này) | ✅ | `quanly` HTTP 403; `admin` HTTP 200; C1-T1-03 có liền kề `C1-T1-02` và C1-T1-02 được thêm `C1-T1-03` (nối hai chiều) |
 | 39 | – | Log server | ✅ | Không có traceback, không có HTTP 500 |
 | 40 | – | Rà code: mã chứng từ gõ cứng tháng | ✅ | Không có; mã lấy theo `warehouse_now().strftime("%y%m")` |
 | 41 | FR-IN-09, NFR-IN-06 | Rà code: lọc vị trí theo vùng nhiệt | ✅ | `filter_valid_bins` yêu cầu `sku.temp_min <= zone.temp_min <= zone.temp_max <= sku.temp_max`, không có khoảng lệch |
 | 42 | FR-MIS-14 | Rà code: số liệu Bottleneck gõ cứng | ✅ | Không có; chỉ ngưỡng nằm trong `bottleneck_thresholds` |
 | 43 | – | Rà code: giờ máy chủ ở dữ liệu hiển thị | ✅ | Server dùng `warehouse_now()` (UTC+7); `datetime.now()` ở `models.py` dòng 580, 591 chỉ dùng cho phiên đăng nhập. Trình duyệt dùng `Asia/Ho_Chi_Minh` |
-| 44 | – | Trang chủ Render | ⚠️ Chưa xác minh | WebFetch không được cấp quyền kịp |
+| 44 | – | Trang chủ Render | ⚠️ Chưa xác minh | WebFetch không được cấp quyền kịp (yêu cầu quyền hết hạn) |
 
-**Trạng thái các lỗi/điểm đã báo ở lần trước (FEEDBACK commit `65fcbfa`, kiểm `361e7d4`):**
+**Trạng thái các lỗi/điểm đã báo ở lần trước (FEEDBACK commit `80530f0`, kiểm `aacb409`):**
 
 | Điểm đã báo | Trạng thái |
 |---|---|
-| Mục 2: không có việc cần sửa | Giữ nguyên, commit `aacb409` không làm hỏng hạng mục nào |
+| Mục 2: không có việc cần sửa | Giữ nguyên, commit `874563a` không làm hỏng hạng mục nào |
+| 3.7 Mã ô khi số cột ≥ 10 | Còn (lỗi nhỏ, nhóm quyết định) |
 | 3.1 Demo cảnh báo nhiệt cần admin giả lập | Còn (ghi chú cho nhóm) |
 | 3.2 Định nghĩa thời gian nhận hàng tại dock | Còn, chờ nhóm quyết định |
 | 3.3 Ngưỡng Bottleneck | Còn, chờ nhóm xác nhận |
@@ -80,7 +82,7 @@ Không có việc cần sửa. Không thay đổi code.
 3. **Ngưỡng Bottleneck (FR-MIS-14/15).** Hiện tại: lấp đầy ≥ 80%, thời gian thao tác > 180 giây, lệch nhiệt ≥ 3 lần trong 24 giờ. Nhóm xác nhận khớp tài liệu.
 4. **Quyền tạo phiếu xuất của admin (NFR-OUT-03).** `create_outbound_order` cho phép `admin`, `manager`, `outbound`; còn xác nhận xuất kho (`confirm_shipped`) chỉ cho `outbound`, `manager`. Nếu tài liệu yêu cầu chỉ NV xuất kho/Quản lý được tạo phiếu xuất thì nhóm quyết định có bỏ `admin` không.
 5. **Render chưa được kiểm.** Nhóm tự mở https://cold-storage-app-rnop.onrender.com/ và kiểm tra:
-   - Bản live có đúng commit `aacb409` không.
+   - Bản live có đúng commit `874563a` không.
    - Biến môi trường `FROSTFLOW_DEMO_PASSWORD` đã đặt chưa.
    - `FROSTFLOW_PUBLIC_DEMO_LOGIN` đã đặt theo ý muốn chưa.
 6. **Dữ liệu lưu trong bộ nhớ.** Mỗi lần Render khởi động lại, dữ liệu trở về dữ liệu mẫu.
