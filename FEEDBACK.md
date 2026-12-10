@@ -2,9 +2,9 @@
 
 > **Copilot: chỉ làm các việc trong mục 2. Không tự sửa mục 3. Nếu mục 2 ghi 'Không có việc cần sửa' thì không thay đổi code.**
 
-- Thời gian kiểm tra: 10/12/2026 18:46 (giờ Việt Nam, UTC+7)
+- Thời gian kiểm tra: 10/12/2026 22:46 (giờ Việt Nam, UTC+7)
 - Commit được kiểm tra: `28665d27da8bed63d6d719cc333b13b82c98965e` (10/12/2026 15:03 +07:00), "Check lot expiry at FEFO allocation, picking and shipment", repo `anhhao73/FrostFlow_WMS_SuperInfor`, nhánh `main`
-- Thay đổi so với lần kiểm trước (`bd84355`): `models.py` thêm `_outbound_lot_status` (lô có HSD < ngày kho hiện tại được coi là `expired` ngay, không chờ lượt quét hạn dùng); áp dụng ở `assign_fefo`, `_scan_pick_lot` và kiểm tra trước khi trừ tồn ở `_confirm_shipped`. HSD in trên tem vẫn tính hết ngày (lô hết hạn hôm nay vẫn xuất được). Thêm `tests/test_fefo_expiry_rollover.py` (4 test), sửa nhãn/bản dịch nhỏ ở `static/`, `templates/`. Không đổi phần liên quan việc A, C, D.
+- Repo web không có commit mới so với lần kiểm 18:46. Lần này kiểm lại toàn bộ để thay danh sách việc cũ (A, D, C) bằng **danh sách việc A–E nhóm đã chốt sau khi đối chiếu FR/NFR ngày 10/12**. Lưu ý: định nghĩa đếm nhiệt độ QC đã đổi so với bản trước (trước đây đếm riêng ở cửa nhận, nay **cộng vào khu có dải nhiệt phù hợp**, xem việc B).
 - Bản Render: https://cold-storage-app-rnop.onrender.com/
 
 ## 1. Kết quả
@@ -12,194 +12,294 @@
 | # | Mã FR/NFR | Hạng mục | Kết quả | Số liệu / ghi chú |
 |---|---|---|---|---|
 | 1 | – | `python -m pytest -q tests` | ✅ | 47 test đạt, 31 subtest đạt, 0 hỏng (dùng module `qrcode` giả lập, xem mục 4) |
-| 2 | FR-MIS-17 | Đăng nhập 11 tài khoản demo (`/api/login`) | ✅ | 11/11 |
-| 3 | FR-IN-01/02 | Tạo ASN (`nhanhang`), sinh mã lô + QR | ✅ | HTTP 200, `ASN-2612-…`, `LOT-2612-…`, có `qr_svg` |
-| 4 | FR-IN-03/04 | Quét mã lô + đối chiếu thực nhận | ✅ | `matched_wait_qc`, khoảng 1 ms. Quét và đối chiếu vẫn là cùng một lệnh `/api/asn/match` (xem việc A) |
-| 4b | FR-IN-03/04 | Máy quét gõ mã + Enter không tự gửi phiếu (mới ở commit này) | ✅ (rà code) | `keydown` Enter trên `#match-ref`/`#m-match-ref` bị `preventDefault`; ô khối lượng để trống, phải tự nhập. Chưa chạy `tests/test_receiving_scanner.cjs` (xem mục 4) |
+| 2 | FR-MIS-17 | Đăng nhập 11 tài khoản demo | ✅ | 11/11 |
+| 3 | FR-IN-01/02 | Tạo ASN (`nhanhang`), sinh mã lô + QR | ✅ | HTTP 200, `ASN-2612-…`, `LOT-2612-…`, có QR |
+| 4 | FR-IN-03/04 | Quét mã lô + đối chiếu thực nhận | ✅ | `matched_wait_qc`, khoảng 1 ms |
 | 5 | FR-IN-05/06 | QC 10°C (SKU-TAO-08, dải 8~12°C) | ✅ | `qc_passed` |
 | 6 | FR-IN-06 | QC 18°C (ngoài dải) | ✅ | `quarantined` |
-| 7 | FR-IN-09/10/11, NFR-IN-01 | Gợi ý vị trí + giữ chỗ | ✅ | Khoảng 2 ms; ô C1-T2-02, điểm 85,2 (cân bằng tải 88 / gần cửa 60 / tầng-khối lượng 100 / cùng nhóm 100) |
+| 7 | FR-IN-09/10/11, NFR-IN-01 | Gợi ý vị trí + giữ chỗ | ✅ | Khoảng 1,5 ms; ô C1-T2-02, điểm 85,2 (cân bằng tải 88 / gần cửa 60 / tầng-khối lượng 100 / cùng nhóm 100) |
 | 8 | NFR-IN-06 | Mọi gợi ý đúng vùng nhiệt | ✅ | 4 ô gợi ý đều thuộc khu C |
-| 9 | FR-IN-12 | Quét sai ô (C2-T1-02, cùng khu C) | ✅ bị chặn | HTTP 400 "Sai vị trí gợi ý!" |
-| 10 | FR-IN-12 | Quét ô sai vùng nhiệt (A1-T1-01) | ✅ bị chặn | HTTP 400 "CHẶN THAO TÁC (FR-IN-12): Sai vùng nhiệt độ!" |
+| 9 | FR-IN-12 | Quét sai ô (C2-T1-02) | ✅ bị chặn | HTTP 400 "Sai vị trí gợi ý!" |
+| 10 | FR-IN-12 | Quét ô sai vùng nhiệt (A1-T1-01) | ✅ bị chặn | HTTP 400 "Sai vùng nhiệt độ!" |
 | 11 | FR-IN-12, NFR-IN-02 | Quét đúng ô | ✅ | HTTP 200, khoảng 1 ms |
 | 12 | FR-INV-04/13, NFR-INV-01 | Tra cứu thấy lô mới, tồn tăng đúng | ✅ | Khoảng 1 ms; tồn SKU-TAO-08 1100 → 1400 kg (+300) |
 | 13 | NFR-IN-04 | Hạn dùng hôm qua | ✅ bị từ chối | HTTP 400 "Hạn sử dụng không được nhỏ hơn ngày hiện tại" |
 | 14 | Phân quyền | QC tạo ASN | ✅ | HTTP 403 |
 | 15 | FR-MIS-09 | Quản lý (không phải admin) giả lập nhiệt độ | ✅ | HTTP 403 |
-| 16 | NFR-OUT-03 | `layhang`, `nhanhang`, `donggoi`, `ketoan`, `qc`, `cathang` tạo phiếu xuất | ✅ | Cả 6 HTTP 403 |
-| 17 | NFR-IN-03, FR-IN-11 | 10 yêu cầu gợi ý vị trí song song | ✅ | 4 ô được giữ, cả 4 khác nhau; 6 yêu cầu nhận None (khu C hết ô hợp lệ, hợp lệ); chậm nhất khoảng 7 ms |
-| 18 | NFR-MIS-05 | 50 yêu cầu quét/tra cứu đồng thời | ✅ | Không có HTTP 5xx (mã 200/400 đúng nghiệp vụ); chậm nhất khoảng 20 ms |
-| 19 | FR-OUT-01/04 | Tạo phiếu xuất (`xuatkho`) + picking list | ✅ | `SO-2612-…`, 1 dòng picking |
-| 20 | FR-OUT-02 | Lô gán theo FEFO | ✅ | LOT-2612-04 (HSD 12/12/2026), đúng lô hạn dùng gần nhất của SKU-BO-01 |
+| 16 | Phân quyền | `layhang`, `nhanhang`, `donggoi`, `ketoan`, `qc`, `cathang` tạo phiếu xuất | ✅ | Cả 6 HTTP 403 (admin tạo được, không tính là lỗi) |
+| 17 | NFR-IN-03, FR-IN-11 | 10 yêu cầu gợi ý vị trí song song | ✅ | 4 ô được giữ, cả 4 khác nhau; 6 yêu cầu nhận None (khu C hết ô hợp lệ); chậm nhất khoảng 6 ms |
+| 18 | NFR-MIS-05 | 50 yêu cầu quét/tra cứu đồng thời | ✅ | Không có HTTP 5xx (chỉ 200/400 đúng nghiệp vụ); chậm nhất khoảng 17 ms |
+| 19 | FR-OUT-01/04 | Tạo phiếu xuất (`xuatkho`) + picking list | ✅ | `SO-2612-…`, 1 dòng lấy hàng |
+| 20 | FR-OUT-02 | Lô gán theo FEFO | ✅ | LOT-2612-04 (HSD 12/12/2026), đúng lô hạn gần nhất của SKU-BO-01 |
 | 21 | FR-INV-07 | Quét sai lô khi lấy hàng | ✅ bị chặn | HTTP 400 "SAI LÔ FEFO" |
-| 22 | FR-OUT-05, NFR-OUT-01 | Quét đúng lô | ✅ | Đơn sang `picked`, khoảng 1 ms |
-| 23 | FR-OUT-06 | Đóng gói (`donggoi`) | ✅ | Có mã vận đơn `AWB-…` |
-| 24 | FR-OUT-07 | Ký biên bản bàn giao + tải PDF biên bản | ✅ | `handed_over`; PDF hợp lệ (khoảng 79 KB) |
-| 25 | NFR-OUT-03 | `layhang` xác nhận xuất kho | ✅ | HTTP 403 |
-| 26 | FR-OUT-09 | Xác nhận xuất khi chưa xác nhận đã in biên bản | ✅ bị chặn | HTTP 400 |
-| 27 | FR-OUT-09, FR-INV-04 | Xác nhận xuất kho, tồn giảm đúng | ✅ | `shipped`; tồn SKU-BO-01 2350 → 2300 kg (−50) |
-| 28 | FR-OUT-08 | Thông báo đã xuất cho khách | ✅ | Có bản ghi Email/SMS cho đơn vừa xuất |
+| 22 | FR-OUT-05, NFR-OUT-01 | Quét đúng lô | ✅ | `picked`, khoảng 1 ms |
+| 23 | FR-OUT-06 | Đóng gói (`donggoi`) | ✅ | `packed` |
+| 24 | FR-OUT-07 | Biên bản bàn giao + PDF | ✅ | `handed_over`; PDF hợp lệ (khoảng 80 KB) |
+| 25 | NFR-OUT-03 | `layhang` bấm "Đã xuất kho" | ✅ | HTTP 403 (`confirm_shipped` chỉ `outbound`, `manager`) |
+| 26 | FR-OUT-09 | Xác nhận xuất khi chưa xác nhận in biên bản | ✅ bị chặn | HTTP 400 |
+| 27 | FR-OUT-09, FR-INV-04 | Xác nhận xuất kho, tồn giảm đúng | ✅ | `shipped`; SKU-BO-01 2350 → 2300 kg (−50) |
+| 28 | FR-OUT-08 | Thông báo đã xuất | ✅ | Có bản ghi thông báo cho đơn vừa xuất |
 | 29 | FR-MIS-09/15 | Admin chỉnh khu C lên 20°C | ✅ | Có nhãn "Bất thường nhiệt độ" |
-| 30 | FR-MIS-15 | Admin chỉnh khu C về 10°C | ✅ | Hết nhãn (1 lần lệch trong 24 giờ, dưới ngưỡng 3) |
-| 31 | FR-MIS-15 | Khu đang vượt ngưỡng có nhãn | ✅ | Khu B đặt 4,8°C (dải 0~4°C) thì có nhãn |
-| 32 | NFR-MIS-02 | Dashboard 11 vai trò | ✅ | Tất cả HTTP 200, chậm nhất khoảng 4 ms |
-| 33 | FR-MIS-01, NFR-MIS-07 | Heatmap phản ánh giao dịch vừa làm | ✅ | Ô C1-T2-02 chứa lô vừa cất (300 kg, 12%) ngay ở lần đọc kế tiếp |
-| 34 | FR-MIS-14/15 | Bottleneck (việc B) | ✅ | 3 khu, ngưỡng `{fill_pct: 80, ops_sec: 180, temp_anomalies: 3}`. Rà code: `get_zone_fill_pct` dùng max(Σ khối lượng/Σ tải, Σ thể tích/Σ thể tích tối đa) trên ô đã cấu hình, cùng cách Heatmap; dấu `>=` cho lấp đầy; thời gian theo khu chỉ dùng mẫu `putaway` và `pick`; không có chỗ nào khác gõ cứng 80/180/3 cho phân loại bottleneck |
-| 35 | FR-MIS-14 | Thời gian nhận hàng tại cửa (việc A) | ❌ chưa làm | Không có `/api/asn/scan`, không có `first_scanned_at`. `dock_avg_receiving_sec` = 0,0 giây trong lần chạy (ASN tạo rồi đối chiếu ngay), chứng tỏ vẫn tính từ lúc tạo ASN |
-| 36 | FR-MIS-15, FR-IN-05/06 | Đếm QC ngoài dải ở cửa nhận (việc D) | ❌ chưa làm | `compute_bottlenecks` chỉ trả `dock_avg_receiving_sec`, `thresholds`, `zones`; không có `dock_qc_temp_anomaly_count`. Lần QC 18°C không được đếm ở đâu |
-| 37 | FR-MIS-16 | Mã ô khi số cột ≥ 10 (việc C) | ❌ chưa làm | `admin_create_bin` vẫn dùng `-0{col_num}` → cột 10 thành `-010` |
-| 38 | FR-IN-02 | Mã chứng từ theo tháng hiện tại | ✅ | 213 mã LOT/ASN/SO trên dashboard đều là `2612` |
-| 39 | FR-MIS-05, NFR-INV-03 | Audit log ghi các thao tác vừa làm | ✅ | Truy vết lô vừa cất: 6 bản ghi; đơn vừa xuất: 9 bản ghi qua `/api/audit/trace` |
-| 40 | FR-MIS-05 | `layhang` xem truy vết toàn kho | ✅ | HTTP 403 |
-| 41 | FR-INV-12 | Báo cáo tồn cũ Excel (`/api/export?kind=aging&days=30`) | ✅ | File .xlsx mở được, sheet "Tuổi tồn kho", 7 dòng |
-| 42 | – | Log server | ✅ | Không có traceback, không có HTTP 500 |
-| 43 | – | Rà code: mã chứng từ gõ cứng tháng | ✅ | Không có; mã lấy theo `warehouse_now().strftime("%y%m")` |
-| 44 | FR-IN-09, NFR-IN-06 | Rà code: lọc vị trí theo vùng nhiệt | ✅ | `filter_valid_bins` yêu cầu `sku.temp_min <= zone.temp_min <= zone.temp_max <= sku.temp_max`, không có khoảng lệch |
-| 45 | – | Rà code: giờ máy chủ ở dữ liệu hiển thị | ✅ | Server dùng `warehouse_now()` (UTC+7); `datetime.now()` ở `models.py` dòng 580, 591 chỉ dùng cho phiên đăng nhập |
-| 46 | – | Trang chủ Render | ⚠️ Chưa xác minh | WebFetch không được cấp quyền kịp |
-| 47 | FR-OUT-02, FR-INV-07, FR-OUT-09 | Lô quá HSD bị loại khi gán FEFO, lấy hàng, chốt xuất (mới ở commit này) | ✅ | Rà code `_outbound_lot_status` + 4 test `tests/test_fefo_expiry_rollover.py` đạt (lô hết hạn sau nửa đêm không được gán, không lấy được, không trừ tồn/không gửi thông báo; HSD hôm nay vẫn hợp lệ). Chạy thử API: FEFO vẫn gán đúng LOT-2612-04 (HSD 12/12/2026) |
+| 30 | FR-MIS-15 | Khu C về 10°C | ✅ | Hết nhãn (1 lần lệch trong 24 giờ, dưới ngưỡng 3) |
+| 31 | FR-MIS-15 | Khu đang vượt ngưỡng có nhãn | ✅ | Khu B 4,8°C (dải 0~4°C) có nhãn |
+| 32 | NFR-MIS-02 | Dashboard 11 vai trò | ✅ | Tất cả HTTP 200, chậm nhất khoảng 8 ms |
+| 33 | FR-MIS-01, NFR-MIS-07 | Heatmap phản ánh giao dịch vừa làm | ✅ | Ô C1-T2-02 có lô vừa cất ở lần đọc kế tiếp |
+| 34 | FR-IN-02 | Mã chứng từ theo tháng hiện tại | ✅ | 215 mã LOT/ASN/SO trên dashboard đều `2612` |
+| 35 | FR-MIS-05, NFR-INV-03 | Audit log | ✅ | Lô vừa cất: 7 bản ghi; đơn vừa xuất: 8 bản ghi (`/api/audit/trace`); `layhang` xem truy vết → 403 |
+| 36 | FR-INV-12 | Báo cáo tồn cũ Excel | ✅ | .xlsx mở được, sheet "Tuổi tồn kho", 7 dòng |
+| 37 | – | Log server | ✅ | Không có traceback, không có HTTP 500 |
+| 38 | – | Rà code: mã chứng từ gõ cứng tháng | ✅ | Không có; dùng `warehouse_now().strftime("%y%m")` |
+| 39 | FR-IN-09, NFR-IN-06 | Rà code: lọc vùng nhiệt | ✅ | `filter_valid_bins`: `sku.temp_min <= z.temp_min <= z.temp_max <= sku.temp_max`, không có khoảng lệch |
+| 40 | – | Rà code: giờ máy chủ ở dữ liệu hiển thị | ✅ | Dùng `warehouse_now()` (UTC+7); `datetime.now()` ở `models.py` dòng 580, 591 chỉ cho phiên đăng nhập |
+| 41 | FR-MIS-14/15 | Bottleneck: ngưỡng, không gõ cứng số liệu | ✅ | `{fill_pct: 80, ops_sec: 180, temp_anomalies: 3}` lấy từ `bottleneck_thresholds` |
+| 42 | – | Trang chủ Render | ⚠️ Chưa xác minh | WebFetch không được cấp quyền kịp |
 
-**Trạng thái các lỗi/điểm đã báo ở lần trước (FEEDBACK commit `702201c`, kiểm `bd84355`):**
+**Theo đối chiếu FR/NFR 10/12 – trạng thái các việc A–E:**
+
+| Việc | Mã FR/NFR | Trạng thái | Bằng chứng |
+|---|---|---|---|
+| A. Thêm/sửa/vô hiệu hóa Lô hàng | FR-INV-01, NFR-INV-03 | ❌ Chưa làm | `models.py` chỉ có `upsert_sku`/`toggle_sku_active`; `app.py` không có route sửa/vô hiệu hóa lô |
+| B. Cộng QC không đạt nhiệt vào Bottleneck theo khu | FR-MIS-15 | ❌ Chưa làm | Chạy thử: 3 lô SKU-TAO-08 QC 18°C trong 24h → khu C `temp_anomaly_count` = 1 (chỉ từ giả lập), không có `qc_temp_anomaly_count`, không có nhãn |
+| C. Thời gian nhận hàng tính từ lần quét đầu | FR-MIS-14 | ❌ Chưa làm | `match_asn_receiving` vẫn tính từ `asn.created_at`; không có `first_scan_at`; chạy thử `dock_avg_receiving_sec` = 0,6 giây |
+| D. Tự tạo kiểm kê luân phiên đầu ca | FR-INV-05 | ❌ Chưa làm | `lifespan` (`app.py` dòng 984) chỉ chạy `_temp_sim_loop` và `_expiry_scan_loop` |
+| E. Mã ô kệ khi cột ≥ 10 | FR-MIS-16 | ❌ Chưa làm | Admin tạo ô khu C hàng 5 tầng 1 cột 10 → mã `C5-T1-010` (cột 1 → `C5-T1-01` đúng) |
+
+**Trạng thái các điểm đã báo ở lần trước (FEEDBACK commit `f1de336`):**
 
 | Điểm đã báo | Trạng thái |
 |---|---|
-| Việc A – thời gian nhận hàng từ lần quét đầu (FR-MIS-14, FR-IN-03/04) | Còn, chưa làm (commit `28665d2` không đụng tới) |
-| Việc D – đếm QC ngoài dải ở cửa nhận (FR-MIS-15, FR-IN-05/06) | Còn, chưa làm |
-| Việc C – mã ô cột ≥ 10 (FR-MIS-16) | Còn, chưa làm |
-| 3.1 Demo cảnh báo nhiệt cần admin giả lập | Còn (ghi chú cho nhóm) |
-| 3.3 Ngưỡng Bottleneck | Đã chốt giữ nguyên: lấp đầy ≥ 80%, 180 giây, 3 lần/24 giờ (việc B, đã khớp) |
-| 3.4 Quyền tạo phiếu xuất của admin (NFR-OUT-03) | Đã chốt giữ nguyên: `create_outbound_order` cho `admin`; `confirm_shipped` chỉ `outbound`, `manager`. Không sửa |
-| 3.5 Render chưa kiểm | Còn, chưa xác minh |
-| 3.6 Dữ liệu lưu trong bộ nhớ | Còn (ghi chú) |
+| Việc A cũ – thời gian nhận từ lần quét đầu (FR-MIS-14) | Còn; nay là **việc C** trong danh sách mới |
+| Việc D cũ – đếm QC ngoài dải riêng ở cửa nhận | **Thay thế** bằng **việc B** mới (cộng vào khu có dải nhiệt phù hợp). Không làm theo bản cũ |
+| Việc C cũ – mã ô cột ≥ 10 (FR-MIS-16) | Còn; nay là **việc E** |
+| 3.1 Render chưa kiểm | Còn, chưa xác minh |
+| 3.2 Demo cảnh báo nhiệt cần admin giả lập | Còn (ghi chú) |
+| 3.3 Dữ liệu lưu trong bộ nhớ | Còn (ghi chú) |
+| 3.4 Badge "% đầy" gõ cứng `>= 80` ở giao diện | Còn (ghi chú nhỏ) |
 
 ## 2. Việc cần sửa (Copilot làm theo)
 
-> **Yêu cầu của nhóm (chốt 10/12).** Ba việc dưới đây là quyết định nhóm đã chốt sau khi đối chiếu List FR_NFR, không phải lỗi kiểm tra tự động tìm ra. Làm theo thứ tự A → D → C. Mỗi việc làm xong phải chạy lại `python -m pytest -q tests` và tất cả test cũ vẫn qua (trừ chỗ test cũ phải sửa theo đúng yêu cầu, có ghi rõ bên dưới).
+### Theo đối chiếu FR/NFR 10/12
 
-### Việc A – Thời gian nhận hàng tại cửa tính từ lần quét đầu tiên (FR-MIS-14, FR-IN-03/04)
+> Các việc dưới đây là quyết định nhóm đã chốt sau khi đối chiếu List FR_NFR với code (commit `28665d2`). Làm theo thứ tự A → E. Sau mỗi việc chạy `python -m pytest -q tests`; tất cả test cũ phải vẫn qua (trừ chỗ test cũ phải sửa theo yêu cầu, có ghi rõ).
 
-**Hiện tượng.** `match_asn_receiving` (`models.py`, khoảng dòng 863–890, lệnh ghi mẫu ở dòng 888) gọi:
+#### Việc A – Dữ liệu chủ Lô hàng: sửa và vô hiệu hóa/kích hoạt lại (FR-INV-01, ưu tiên 1; NFR-INV-03)
+
+**Hiện tượng.** FR-INV-01 yêu cầu thêm/sửa/vô hiệu hóa (không xóa vật lý) cho cả SKU và Lô hàng. Code chỉ có cho SKU: `upsert_sku` (`models.py` dòng 1287) và `toggle_sku_active` (dòng 1324), route `/api/sku/upsert`, `/api/sku/toggle`. Lô (`InventoryLot`, dòng 180) chỉ sinh ra khi cất hàng; không có cách sửa HSD/nhà cung cấp hay vô hiệu hóa lô. Tái hiện: tìm trong `app.py` route có `lot` → chỉ có `/api/audit/trace`, `/api/disposal/*`, `/api/transfer/*`.
+
+**Sửa.**
+1. `models.py`, trong `FrostFlowStore` (đặt sau `toggle_sku_active`), thêm:
+
+```python
+def update_lot(self, user: Optional[UserAccount], lot_id: str, data: dict) -> dict:
+    """FR-INV-01: Sửa thông tin lô (HSD, nhà cung cấp)."""
+    self.require_roles(user, {"admin", "manager"})
+    with self._global_lock:
+        lt = self.lots.get(lot_id)
+        if not lt:
+            raise ValueError("Không tìm thấy lô hàng.")
+        if lt.status in {"disposed", "deactivated"}:
+            raise ValueError("Không sửa được lô đã hủy hoặc đang vô hiệu hóa.")
+        changes = []
+        if "expiry_date" in data and data["expiry_date"]:
+            new_exp = date.fromisoformat(str(data["expiry_date"]))  # ValueError nếu sai định dạng
+            if new_exp.isoformat() != lt.expiry_date:
+                changes.append(f"HSD {lt.expiry_date} → {new_exp.isoformat()}")
+                lt.expiry_date = new_exp.isoformat()
+        if "supplier" in data:
+            sup = str(data["supplier"]).strip()
+            if not sup:
+                raise ValueError("Nhà cung cấp không được để trống.")
+            if sup != lt.supplier:
+                changes.append(f"NCC {lt.supplier} → {sup}")
+                lt.supplier = sup
+        if not changes:
+            return asdict(lt)
+        if lt.status in {"normal", "near_expiry", "expired"}:
+            lt.status = "normal"  # để run_expiry_scan phân loại lại theo HSD mới
+        self.run_expiry_scan(user=None, log_it=False)
+        self._refresh_all_bin_statuses()
+        self.log_audit(user, "MasterData", "Sửa thông tin lô (FR-INV-01)", lt.lot_code, "; ".join(changes))
+        return asdict(lt)
+
+def toggle_lot_active(self, user: Optional[UserAccount], lot_id: str) -> dict:
+    """FR-INV-01: Vô hiệu hóa/kích hoạt lại lô, không xóa khỏi self.lots."""
+    self.require_roles(user, {"admin", "manager"})
+    with self._global_lock:
+        lt = self.lots.get(lot_id)
+        if not lt:
+            raise ValueError("Không tìm thấy lô hàng.")
+        if lt.status == "deactivated":
+            lt.status = "normal"
+            self.run_expiry_scan(user=None, log_it=False)
+            action, state = "Kích hoạt lại lô (FR-INV-01)", "Active"
+        else:
+            if lt.status == "disposed":
+                raise ValueError("Lô đã hủy, không thể vô hiệu hóa.")
+            busy = [o.order_code for o in self.orders.values()
+                    if o.status in {"fefo_assigned", "picked", "packed", "handed_over"}
+                    and any(ln.get("lot_id") == lt.id for ln in o.assigned_lots)]
+            if busy:
+                raise ValueError(f"Lô đang được gán cho đơn xuất chưa xuất: {', '.join(busy)}.")
+            lt.status = "deactivated"
+            action, state = "Vô hiệu hóa lô (FR-INV-01)", "Inactive (Vô hiệu hóa)"
+        self._refresh_all_bin_statuses()
+        self.log_audit(user, "MasterData", action, lt.lot_code, f"Chuyển sang {state}")
+        return asdict(lt)
+```
+
+   Dùng trạng thái riêng `"deactivated"` vì `"inactive"` đang được dùng cho lô hết hàng (`weight_kg <= 0.1`, dòng 1272, 1279). Thêm `"deactivated"` vào mọi tập trạng thái đang loại `"inactive"`: `_bin_active_lots` (dòng 632), `run_expiry_scan` (dòng 1339), `generate_abc_cycle_count` (dòng 1444), `approve_cycle_count` (dòng 1509), các chỗ dòng 2281, 2313. `assign_fefo` (dòng 1633) đã chỉ nhận `normal`/`near_expiry` nên lô `deactivated` tự bị loại khỏi FEFO. Cập nhật chú thích `status` của `InventoryLot` (dòng 192). Nếu nhóm muốn dùng đúng chữ `inactive` thì cũng được, miễn kích hoạt lại không làm sống lại lô hết hàng.
+2. `app.py`: thêm `api_lot_update` (đọc `data["lot_id"]`, gọi `store.update_lot(user, data["lot_id"], data)`) và `api_lot_toggle` (gọi `store.toggle_lot_active`), cùng mẫu với `api_sku_toggle` (`PermissionError` → 403, lỗi khác → 400, trả `{"status": "ok", "lot": ...}`). Route: `Route("/api/lot/update", api_lot_update, methods=["POST"])`, `Route("/api/lot/toggle", api_lot_toggle, methods=["POST"])` cạnh `/api/sku/toggle`.
+3. Giao diện Tồn kho (`static/dashboard.js`, `renderInventoryRows` dòng 1158; `templates/dashboard.html`): với vai trò `admin`/`manager`, thêm nút "Sửa lô" (hộp thoại nhập HSD, nhà cung cấp → `/api/lot/update`) và nút "Vô hiệu hóa"/"Kích hoạt" (→ `/api/lot/toggle`) trên mỗi dòng lô, giống `toggleSku` (dòng 1238). Thêm bản dịch nếu có i18n. Tra cứu tồn (`/api/inventory/search`) phải vẫn hiện lô vô hiệu hóa (để kích hoạt lại được), kèm trạng thái.
+
+**Kiểm tra.** Thêm `tests/test_lot_master_data.py`:
+- Sửa HSD một lô `normal` thành hôm nay + 2 ngày (SKU có `near_expiry_days` 7) → trạng thái `near_expiry`; sửa lại thành hôm nay + 60 ngày → `normal`. Có bản ghi audit "Sửa thông tin lô".
+- HSD sai định dạng → `ValueError`.
+- Vô hiệu hóa lô → lô vẫn còn trong `store.lots`; tạo đơn xuất cho SKU đó → `assign_fefo` không gán lô này. Kích hoạt lại → được gán lại.
+- Lô đang gán vào đơn `fefo_assigned` → vô hiệu hóa bị `ValueError`.
+- `picker`/`receiver` gọi `update_lot` hoặc `toggle_lot_active` → `PermissionError` (API trả 403).
+
+#### Việc B – Bất thường nhiệt độ gồm cả nhiệt độ QC (FR-MIS-15, ưu tiên 1)
+
+**Hiện tượng.** `compute_bottlenecks` (`models.py` dòng 1962) chỉ đếm `self.temp_history` của khu (vòng `anomalies_by_zone`, khoảng dòng 1977–1980). Kết quả QC không đạt vì nhiệt lõi (`perform_qc`, dòng 892; `temp_ok` ở dòng 913) không được ghi lại để đếm. Tái hiện (đã chạy): 3 lô SKU-TAO-08 QC 18°C trong 24 giờ → khu C chỉ có `temp_anomaly_count` từ giả lập, không có nhãn "Bất thường nhiệt độ".
+
+**Sửa.**
+1. `models.py` `__init__` (cạnh `self.temp_history`): thêm `self.qc_temp_failures: List[dict] = []`.
+2. `perform_qc`: ngay sau `temp_ok = ...` (dòng 913) thêm:
+
+```python
+if not temp_ok:
+    now = warehouse_now()
+    self.qc_temp_failures.append({
+        "timestamp": now.isoformat(timespec="seconds"),
+        "asn_id": asn.id, "lot_code": asn.lot_code, "sku_code": asn.sku_code, "core_temp": core_temp,
+    })
+    cutoff = now - timedelta(hours=24)
+    self.qc_temp_failures[:] = [r for r in self.qc_temp_failures if self._warehouse_timestamp(r["timestamp"]) >= cutoff]
+```
+
+3. `compute_bottlenecks`: sau vòng `anomalies_by_zone`, đếm theo khu:
+
+```python
+qc_by_zone: Dict[str, int] = {}
+for r in self.qc_temp_failures:
+    if not (cutoff <= self._warehouse_timestamp(r["timestamp"]) <= now):
+        continue
+    sku = self.skus.get(r["sku_code"])
+    if not sku:
+        continue
+    for zid, z in self.zones.items():
+        if sku.temp_min <= z.temp_min <= z.temp_max <= sku.temp_max:  # cùng điều kiện filter_valid_bins
+            qc_by_zone[zid] = qc_by_zone.get(zid, 0) + 1
+```
+
+   Trong vòng theo khu: `qc_anomalies = qc_by_zone.get(zone_id, 0)`; đổi điều kiện nhãn thành `if anomalies + qc_anomalies >= th["temp_anomalies"] or temp_out:`; thêm trường `"qc_temp_anomaly_count": qc_anomalies` cạnh `"temp_anomaly_count"` (giữ nguyên `temp_anomaly_count` là số từ cảm biến).
+4. `static/dashboard.js` `renderBottlenecks` (dòng 1523) và bảng Bottleneck: hiển thị thêm cột/ô "Lần QC không đạt nhiệt (24h)" từ `qc_temp_anomaly_count` cho từng khu. Thêm bản dịch nếu có i18n.
+
+**Kiểm tra.** Thêm `tests/test_bottleneck_qc_temperature.py` (dùng `patch("models.warehouse_now")` như `tests/test_operational_metrics.py`):
+- 3 lô SKU-TAO-08 (8~12°C) QC 18°C trong 24h → khu C `qc_temp_anomaly_count == 3` và có "Bất thường nhiệt độ"; khu A, B không đổi.
+- 2 lần QC không đạt nhiệt + 1 lần lệch cảm biến khu C → có nhãn (tổng = 3).
+- QC đạt, hoặc QC không đạt chỉ vì bao bì (`packaging_ok=False`, nhiệt trong dải) → không tăng số đếm.
+- Dời `now` thêm 25 giờ → số đếm về 0.
+
+#### Việc C – Thời gian nhận hàng tại cửa tính từ lần quét đầu (FR-MIS-14, ưu tiên 1)
+
+**Hiện tượng.** `match_asn_receiving` (`models.py` dòng 863, lệnh ghi mẫu dòng 887–888):
 
 ```python
 if asn.created_at:
     self._record_operation("receiving", "", datetime.fromisoformat(asn.created_at))
 ```
 
-nên `dock_avg_receiving_sec` tính từ lúc **tạo ASN** (khai báo trước) đến lúc đối chiếu, không phải thời gian nhận hàng tại cửa. Tái hiện: tạo ASN rồi đối chiếu ngay → `dock_avg_receiving_sec` ≈ 0–1 giây; tạo ASN hôm trước, hôm sau mới đối chiếu → ra hàng chục nghìn giây. Ngoài ra quét mã lô (FR-IN-03) và đối chiếu (FR-IN-04) đang là cùng một lệnh `/api/asn/match`.
+tính từ lúc **tạo ASN**, trái tài liệu ("mốc thời gian lấy từ bản ghi nhận hàng"). Chạy thử: tạo ASN rồi đối chiếu ngay → `dock_avg_receiving_sec` = 0,6 giây; ASN tạo hôm trước sẽ ra hàng chục nghìn giây.
 
 **Sửa.**
-1. `models.py`, dataclass `ASNRecord`: thêm trường `first_scanned_at: str = ""` (sau `created_at`).
-2. `models.py`: thêm hàm mới, ví dụ:
+1. `ASNRecord` (`models.py`, sau `created_at` dòng 176): thêm `first_scan_at: str = ""`.
+2. Đặt `first_scan_at` ở bước quét/nhận diện lô (FR-IN-03), **không thêm bước bắt buộc mới**. Cách gọn nhất: thêm hàm `mark_asn_scanned(user, asn_ref)` (quyền `admin`, `manager`, `receiver`; tìm ASN như `match_asn_receiving`; chỉ ghi `first_scan_at = warehouse_now().isoformat(timespec="seconds")` nếu đang rỗng; ghi `log_audit` "Quét mã lô tại cửa nhận (FR-IN-03)"; trả thông tin ASN) và route `POST /api/asn/scan`. Giao diện desktop (`static/dashboard.js`, ô `#match-ref` dòng 899–925) và mobile (`static/mobile.js`, dòng 92 và 339) gọi `/api/asn/scan` khi mã được quét vào ô (sự kiện Enter/`change` của ô mã — Enter vẫn không tự gửi đối chiếu). Đồng thời, trong `match_asn_receiving`, nếu `first_scan_at` còn rỗng thì **không** tự đặt (để ASN không quét thì không vào trung bình).
+3. Thay đoạn ghi mẫu trong `match_asn_receiving` bằng:
 
 ```python
-def scan_asn(self, user: Optional[UserAccount], asn_id_or_lot: str) -> dict:
-    """FR-IN-03: Quét mã lô/ASN tại cửa nhận; ghi lần quét đầu tiên."""
-    self.require_roles(user, {"admin", "manager", "receiver"})
-    ref = _extract_qr_identifier(asn_id_or_lot)
-    with self._global_lock:
-        asn = self.asns.get(ref) or next((a for a in self.asns.values() if a.lot_code == ref or a.asn_code == ref), None)
-        if not asn:
-            raise ValueError("Không tìm thấy mã lô/ASN trên hệ thống (FR-IN-03).")
-        if asn.status == "putaway_done":
-            raise ValueError("Lô đã cất hàng, không thể quét nhận lại.")
-        if not asn.first_scanned_at:
-            asn.first_scanned_at = warehouse_now().isoformat(timespec="seconds")
-            self.log_audit(user, "Inbound", "Quét mã lô tại cửa nhận (FR-IN-03)", asn.lot_code, f"Lần quét đầu {asn.first_scanned_at}")
-        return asdict(asn)
+if asn.first_scan_at:
+    self._record_operation("receiving", "", datetime.fromisoformat(asn.first_scan_at))
 ```
 
-   Chỉ ghi lần đầu; các lần quét sau không đổi `first_scanned_at`. Trả thông tin ASN (SKU, khối lượng dự kiến, NCC…) để nhân viên nhập khối lượng.
-3. `match_asn_receiving`: thay đoạn `if asn.created_at: ...` bằng
-
-```python
-if asn.first_scanned_at:
-    self._record_operation("receiving", "", datetime.fromisoformat(asn.first_scanned_at))
-```
-
-   ASN chưa quét (không có `first_scanned_at`) vẫn đối chiếu bình thường nhưng **không** ghi mẫu thời gian, nên không vào trung bình.
-4. `app.py`: thêm `async def api_asn_scan(request)` (đọc `data["asn_ref"]`, gọi `store.scan_asn`, `PermissionError` → 403, lỗi khác → 400, trả `{"status": "ok", "asn": ...}`) và route `Route("/api/asn/scan", api_asn_scan, methods=["POST"])` cạnh `/api/asn/match`.
-5. Giao diện desktop (`templates/dashboard.html`, `static/dashboard.js`) và mobile (`templates/mobile.html`, `static/mobile.js`): luồng là **quét/nhập mã → gọi `/api/asn/scan` → hiện thông tin ASN → nhập khối lượng → bấm đối chiếu (`/api/asn/match`)**. Giữ việc chặn Enter ở ô mã (không tự gửi đối chiếu), nhưng có thể dùng Enter/nút "Quét" để gọi `/api/asn/scan`. Hàng đợi offline của mobile giữ như cũ.
-6. `static/dashboard.js` dòng khoảng 1526: đổi nhãn `'TB chờ hàng về (tạo ASN → đối chiếu): {duration}'` thành nhãn đúng định nghĩa mới, ví dụ `'TB nhận hàng tại cửa (quét → đối chiếu): {duration}'` (cập nhật cả bản dịch trong `static/i18n-overview.js` dòng khoảng 148). Chỉ số hiển thị ở mức toàn kho/cửa nhận, không gán theo khu.
+4. Giữ mức toàn kho/cửa nhận (`dock_avg_receiving_sec`), không gán theo khu. Sửa nhãn ở `static/dashboard.js` dòng 1526 `'TB chờ hàng về (tạo ASN → đối chiếu): {duration}'` thành ví dụ `'TB nhận hàng tại cửa (quét → đối chiếu): {duration}'`, và bản dịch tương ứng (`static/i18n-overview.js`).
 
 **Kiểm tra.**
-- Sửa test cũ `tests/test_operational_metrics.py::test_completed_operations_use_actual_elapsed_time_and_month`: trước khi `self.now += timedelta(seconds=13)` thêm `store.scan_asn(self.roles["receiver"], asn["id"])` để vẫn ra 13 giây.
-- Thêm test mới (ví dụ `tests/test_dock_receiving_scan.py`): (1) quét → `now += 20s` → đối chiếu → đúng 1 mẫu `receiving`, `dock_avg_receiving_sec == 20`; (2) đối chiếu không quét → không có mẫu `receiving`, `dock_avg_receiving_sec` là `None`; (3) quét 2 lần cách nhau 10s → `first_scanned_at` giữ lần đầu; (4) `qc` gọi `scan_asn` → `PermissionError`.
-- Tất cả test cũ vẫn qua.
+- Sửa `tests/test_operational_metrics.py::test_completed_operations_use_actual_elapsed_time_and_month`: gọi `store.mark_asn_scanned(...)` trước bước dời 13 giây để vẫn ra 13 giây.
+- Thêm test: ASN tạo lúc T, quét lúc T + 5 giờ, đối chiếu lúc T + 5 giờ 3 phút → `dock_avg_receiving_sec == 180` (vài phút, không phải 5 giờ). Đối chiếu không quét → không có mẫu `receiving`. Quét 2 lần → `first_scan_at` giữ lần đầu. `qc` gọi quét → `PermissionError`.
 
-### Việc D – Đếm nhiệt độ QC ngoài dải ở cửa nhận (FR-MIS-15, FR-IN-05/06)
+#### Việc D – Kiểm kê luân phiên tự động đầu ca (FR-INV-05, ưu tiên 2)
 
-**Hiện tượng.** `compute_bottlenecks` (`models.py`, khoảng dòng 1962–2018) chỉ đếm `temp_history` của từng khu; kết quả QC (`perform_qc`, khoảng dòng 892) không được đếm ở đâu. Tái hiện: 3 lần QC 18°C cho SKU-TAO-08 (dải 8~12°C) → `bottlenecks` không có số đếm nào thay đổi.
+**Hiện tượng.** Chỉ có nút "Tạo ngay" gọi `/api/cycle/generate` → `generate_abc_cycle_count` (`models.py` dòng 1438). `lifespan` (`app.py` dòng 984) chỉ chạy `_temp_sim_loop` và `_expiry_scan_loop`; không có lịch đầu ca.
 
-**Nhóm chốt:** lần QC có nhiệt độ lõi ngoài dải chuẩn của SKU được đếm **riêng ở mức cửa nhận/toàn kho**; **không** cộng vào `temp_anomaly_count` của khu A/B/C nào và không thêm nhãn "Bất thường nhiệt độ" cho khu.
+**Sửa.** `app.py`:
+
+```python
+CYCLE_COUNT_SHIFT_TIMES = (time(6, 0), time(14, 0), time(22, 0))  # giờ kho UTC+7, cấu hình một chỗ
+
+def next_shift_start(now: datetime) -> datetime:
+    for day_offset in (0, 1):
+        d = now.date() + timedelta(days=day_offset)
+        for t in sorted(CYCLE_COUNT_SHIFT_TIMES):
+            candidate = datetime.combine(d, t, tzinfo=now.tzinfo)
+            if candidate > now:
+                return candidate
+    raise RuntimeError("unreachable")
+
+async def _cycle_count_shift_loop() -> None:
+    while True:
+        now = warehouse_now()
+        await asyncio.sleep((next_shift_start(now) - now).total_seconds())
+        try:
+            created = store.generate_abc_cycle_count(user=None)
+            store.log_audit(None, "Inventory", "Tự tạo kiểm kê luân phiên đầu ca (FR-INV-05)", "CYCLE_COUNT", f"Sinh {len(created)} nhiệm vụ kiểm đếm")
+        except Exception:
+            logger.exception("FR-INV-05: lỗi tạo kiểm kê đầu ca; sẽ thử lại ở ca kế tiếp.")
+```
+
+   Thêm `asyncio.create_task(_cycle_count_shift_loop())` vào danh sách `tasks` trong `lifespan`. `log_audit(None, ...)` sẽ ghi người thực hiện là `system` (dòng 402). `generate_abc_cycle_count` đã lọc lô đang có nhiệm vụ `pending`/`pending_approval` nên không tạo trùng.
+
+**Kiểm tra.** Thêm test cho `next_shift_start`: 05:59 → 06:00 cùng ngày; 06:00 → 14:00; 13:00 → 14:00; 22:30 → 06:00 ngày hôm sau (tz UTC+7). Thêm test gọi `generate_abc_cycle_count(None)` hai lần liên tiếp → lần 2 không tạo lại nhiệm vụ cho lô đang chờ đếm.
+
+#### Việc E – Mã ô kệ khi số cột ≥ 10 (FR-MIS-16, lỗi nhỏ)
+
+**Hiện tượng.** `admin_create_bin` (`models.py` dòng 2210): `bid = f"{zone_id}{row_num}-T{level_num}-0{col_num}"`. Chạy thử: admin tạo ô khu C hàng 5 tầng 1 cột 10 → `C5-T1-010`.
 
 **Sửa.**
-1. `models.py` `__init__` (cạnh `self.temp_history`, khoảng dòng 361): thêm `self.qc_temp_history: List[dict] = []`.
-2. `perform_qc`: ngay sau khi tính `temp_ok`, ghi một bản ghi và cắt cửa sổ 24 giờ:
 
 ```python
-now = warehouse_now()
-self.qc_temp_history.insert(0, {
-    "timestamp": now.isoformat(timespec="seconds"),
-    "asn_id": asn.id, "lot_code": asn.lot_code, "sku_code": asn.sku_code,
-    "core_temp": core_temp, "in_range": temp_ok,
-})
-cutoff = now - timedelta(hours=24)
-self.qc_temp_history[:] = [r for r in self.qc_temp_history if self._warehouse_timestamp(r["timestamp"]) >= cutoff]
-```
-
-3. `compute_bottlenecks`: đếm `dock_qc = sum(1 for r in self.qc_temp_history if not r["in_range"] and cutoff <= self._warehouse_timestamp(r["timestamp"]) <= now)`; thêm vào dict trả về, cạnh `dock_avg_receiving_sec`:
-
-```python
-"dock_qc_temp_anomaly_count": dock_qc,
-"dock_bottleneck_types": ["Bất thường nhiệt độ tại cửa nhận"] if dock_qc >= th["temp_anomalies"] else [],
-```
-
-   Không đổi cách tính `temp_anomaly_count`/`bottleneck_types` của các khu.
-4. `static/dashboard.js` `renderBottlenecks` (cạnh `dock-time-label`) và phần Dashboard tương ứng: hiển thị số lần QC ngoài dải 24 giờ ở cửa nhận và nhãn "Bất thường nhiệt độ tại cửa nhận" (badge đỏ) khi `dock_bottleneck_types` không rỗng. Thêm bản dịch nếu có i18n.
-
-**Kiểm tra.** Thêm test mới (ví dụ `tests/test_dock_qc_temperature.py`, dùng `patch("models.warehouse_now")` như `test_operational_metrics.py`):
-- 3 lần QC ngoài dải trong 24 giờ → `dock_qc_temp_anomaly_count == 3` và `"Bất thường nhiệt độ tại cửa nhận" in dock_bottleneck_types`.
-- `temp_anomaly_count` của mọi khu không đổi so với trước khi QC; không khu nào bị thêm nhãn "Bất thường nhiệt độ".
-- QC đạt không làm tăng số đếm.
-- Bản ghi QC ngoài dải cũ hơn 24 giờ (dời `now` thêm 25 giờ) không được đếm.
-- Tất cả test cũ vẫn qua.
-
-### Việc C – Mã ô kệ khi số cột ≥ 10 (FR-MIS-16)
-
-**Hiện tượng.** `admin_create_bin` (`models.py`, khoảng dòng 2205–2210):
-
-```python
+# trước
 bid = f"{zone_id}{row_num}-T{level_num}-0{col_num}"
-```
-
-Tạo ô cột 10 → mã `…-010` thay vì `…-10`.
-
-**Sửa.**
-
-```python
+# sau
 bid = f"{zone_id}{row_num}-T{level_num}-{col_num:02d}"
 ```
 
-**Kiểm tra.** Thêm test: tạo ô cột 1 → mã kết thúc `-01`; cột 10 → `-10`; mã các ô có sẵn trong dữ liệu mẫu không đổi. Tất cả test cũ (kể cả `tests/test_bin_adjacency.py`) vẫn qua.
+**Kiểm tra.** Thêm test: cột 1 → mã kết thúc `-01`; cột 10 → `-10`; mã các ô có sẵn trong dữ liệu mẫu không đổi. `tests/test_bin_adjacency.py` vẫn qua.
 
 ## 3. Cần nhóm quyết định / tự kiểm tra (Copilot KHÔNG tự sửa)
 
-1. **Render chưa được kiểm.** Nhóm tự mở https://cold-storage-app-rnop.onrender.com/ và kiểm tra:
-   - Bản live có đúng commit `28665d2` không.
-   - Biến môi trường `FROSTFLOW_DEMO_PASSWORD` đã đặt chưa.
-   - `FROSTFLOW_PUBLIC_DEMO_LOGIN` đã đặt theo ý muốn chưa.
-2. **Demo cảnh báo nhiệt (FR-MIS-15).** Sau khi khởi động không khu nào có nhãn "Bất thường nhiệt độ". Muốn demo, đăng nhập `admin` và dùng chức năng giả lập nhiệt độ (ví dụ đặt khu B 4,8°C).
-3. **Dữ liệu lưu trong bộ nhớ.** Mỗi lần Render khởi động lại, dữ liệu trở về dữ liệu mẫu.
-4. **Ghi chú nhỏ (ngoài phân loại bottleneck):** màu badge "% đầy" trên thẻ khu Heatmap (`static/dashboard.js` khoảng dòng 639) và tóm tắt khu trên mobile (`static/mobile.js` khoảng dòng 231) gõ cứng `>= 80`. Cùng giá trị ngưỡng 80% đã chốt nên hiện không sai; nếu sau này đổi `bottleneck_thresholds["fill_pct"]` thì nhóm cân nhắc đọc từ `bottlenecks.thresholds`.
+### Theo đối chiếu FR/NFR 10/12
 
-Các điểm đã chốt, không còn chờ quyết định: quyền tạo phiếu xuất của `admin` (giữ nguyên), ngưỡng Bottleneck (giữ 80% với `>=`, 180 giây, 3 lần/24 giờ), định nghĩa thời gian nhận hàng (việc A), cách tính nhiệt độ QC (việc D), mã ô cột ≥ 10 (việc C).
+1. Ngưỡng 180 giây và 3 lần/24 giờ của Bottleneck chưa có trong tài liệu; nhóm sẽ bổ sung vào mô tả FR-MIS-15.
+2. NFR-OUT-03 chỉ quy định quyền xác nhận "Đã xuất kho" (`confirm_shipped`: `outbound`, `manager`) — code đã khớp (chạy thử `layhang` → 403). `create_outbound_order` cho cả `admin`; tài liệu không cấm, nhóm tự quyết, Copilot không sửa.
+3. Các điểm chấp nhận cho bản demo, chỉ cần chuẩn bị trả lời khi được hỏi:
+   - FR-IN-03 chỉ quét bằng máy quét/nhập tay, không dùng camera.
+   - FR-MIS-12 số liệu các tháng trước là dữ liệu mẫu.
+   - NFR-MIS-01 PDF khóa bằng cách vẽ thành ảnh, không đặt mật khẩu.
+   - NFR-MIS-04 thời gian 15 phút chỉ cấu hình trong code.
+
+### Khác
+
+4. **Render chưa được kiểm.** Nhóm tự mở https://cold-storage-app-rnop.onrender.com/ và kiểm tra bản live có đúng commit `28665d2`, biến `FROSTFLOW_DEMO_PASSWORD` đã đặt, `FROSTFLOW_PUBLIC_DEMO_LOGIN` đúng ý muốn.
+5. **Demo cảnh báo nhiệt (FR-MIS-15).** Sau khi khởi động không khu nào có nhãn. Muốn demo: đăng nhập `admin`, giả lập nhiệt (ví dụ khu B 4,8°C). Sau khi làm việc B có thể demo thêm bằng 3 lần QC không đạt nhiệt.
+6. **Dữ liệu lưu trong bộ nhớ.** Mỗi lần Render khởi động lại, dữ liệu về dữ liệu mẫu.
+7. **Ghi chú nhỏ:** màu badge "% đầy" trên thẻ khu Heatmap (`static/dashboard.js` khoảng dòng 639) và mobile (`static/mobile.js` khoảng dòng 231) gõ cứng `>= 80`. Cùng ngưỡng đã chốt nên hiện không sai.
 
 ## 4. Ghi chú
 
-- Kiểm tra chạy trên bản sao cục bộ (`git clone`) với server `127.0.0.1:8000`. Không ghi dữ liệu nào lên Render.
-- Máy kiểm tra không có thư viện `qrcode` và không cài được gói. Dùng module `qrcode` giả lập đặt ngoài repo (không tạo mã QR thật), nên chưa kiểm tra được mã QR quét được hay không.
-- Mật khẩu demo là chuỗi ngẫu nhiên tạo riêng cho lần chạy này, không ghi lại.
-- Không chạy các test giao diện `tests/*.cjs` (Playwright) vì môi trường kiểm tra chặn mạng ngoài. Thay đổi giao diện của commit `bd84355` (Enter ở ô mã không tự gửi, bỏ 600 kg mặc định) và nhãn mới ở `28665d2` chỉ được kiểm bằng đọc code. Nhóm tự chạy: `FROSTFLOW_TEST_PORT=8381 node tests/test_receiving_scanner.cjs`.
+- Kiểm tra chạy trên bản sao cục bộ với server `127.0.0.1:8000`; không ghi dữ liệu lên Render.
+- Máy kiểm tra không có thư viện `qrcode` và không cài được gói; dùng module `qrcode` giả lập đặt ngoài repo, nên chưa kiểm được mã QR thật quét được hay không.
+- Mật khẩu demo là chuỗi ngẫu nhiên tạo riêng cho lần chạy, không ghi lại.
+- Không chạy các test giao diện `tests/*.cjs` (Playwright, cần mạng ngoài). Nhóm tự chạy, ví dụ `FROSTFLOW_TEST_PORT=8381 node tests/test_receiving_scanner.cjs`.
 - Render: chỉ được xem trang chủ, lần này không truy cập được.
 - Chưa kiểm: máy quét và máy in thật, hiển thị trên điện thoại thật.
